@@ -42,23 +42,27 @@ class InscriptionForm(UserCreationForm):
         label="Adresse email",
         widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'jean.dupont@exemple.fr'})
     )
-    role = forms.ChoiceField(
-        choices=CustomUser.Role.choices,
-        initial=CustomUser.Role.PATIENT,
-        label="Rôle du compte",
-        widget=forms.Select(attrs={'class': 'form-select'})
-    )
+
 
     class Meta(UserCreationForm.Meta):
         model = CustomUser
-        fields = ('username', 'first_name', 'last_name', 'email', 'role')
+        fields = ('username', 'first_name', 'last_name', 'email')
 
     def clean_email(self):
         """Vérifie l'unicité de l'adresse email pour la sécurité des comptes."""
-        email = self.cleaned_data.get('email')
-        if CustomUser.objects.filter(email=email).exists():
+        email = self.cleaned_data.get('email','').strip().lower()
+        if CustomUser.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Cette adresse email est déjà associée à un compte.")
         return email
+
+    def save(self, commit=True):
+        """Force le rôle PATIENT pour toute inscription publique."""
+        user = super().save(commit=False)
+        user.email = self.cleaned_data['email']
+        user.role = CustomUser.Role.PATIENT
+        if commit:
+            user.save()
+        return user
 
 
 class ConnexionForm(AuthenticationForm):
@@ -73,3 +77,69 @@ class ConnexionForm(AuthenticationForm):
         label="Mot de passe",
         widget=forms.PasswordInput(attrs={'class': 'form-control', 'placeholder': '••••••••'})
     )
+
+    def clean_username(self):
+        """Permet de se connecter en saisissant son adresse email."""
+        identifiant = self.cleaned_data.get('username', '').strip()
+        if '@' in identifiant:
+            utilisateur = CustomUser.objects.filter(email__iexact=identifiant).first()
+            if utilisateur:
+                return utilisateur.username
+        return identifiant
+
+class AdminCreationCompteForm(UserCreationForm):
+    """Formulaire réservé à l'administrateur pour créer un compte (Patient ou Administrateur)."""
+    first_name = forms.CharField(
+        max_length=150,
+        required=True,
+        label="Prénom",
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+    last_name = forms.CharField(
+        max_length=150,
+        required=True,
+        label="Nom",
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+    email = forms.EmailField(
+        required=True,
+        label="Adresse email",
+        widget=forms.EmailInput(attrs={'class': 'form-control'})
+    )
+    role = forms.ChoiceField(
+        choices=CustomUser.Role.choices,
+        initial=CustomUser.Role.PATIENT,
+        label="Rôle du compte",
+        widget=forms.Select(attrs={'class': 'form-select'})
+    )
+
+    class Meta(UserCreationForm.Meta):
+        model = CustomUser
+        fields = ('username', 'first_name', 'last_name', 'email', 'role')
+
+    def clean_email(self):
+        email = self.cleaned_data.get('email', '').strip().lower()
+        if CustomUser.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("Cette adresse email est déjà associée à un compte.")
+        return email
+
+
+class AdminModificationCompteForm(forms.ModelForm):
+    """Formulaire réservé à l'administrateur pour modifier un compte existant."""
+    class Meta:
+        model = CustomUser
+        fields = ('username', 'first_name', 'last_name', 'email', 'role', 'is_active')
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'role': forms.Select(attrs={'class': 'form-select'}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+    def clean_email(self):
+        email = self.cleaned_data.get('email', '').strip().lower()
+        if CustomUser.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Cette adresse email est déjà utilisée par un autre compte.")
+        return email

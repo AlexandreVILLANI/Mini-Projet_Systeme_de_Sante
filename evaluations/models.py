@@ -64,10 +64,12 @@ class Evaluation(models.Model):
     # Scores calculés
     scoreBrut = models.PositiveSmallIntegerField(
         default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(25)],
         verbose_name="Score brut (0 - 25)"
     )
     scoreSur100 = models.PositiveSmallIntegerField(
         default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
         verbose_name="Score sur 100"
     )
 
@@ -75,6 +77,36 @@ class Evaluation(models.Model):
         ordering = ['-dateEvaluation']
         verbose_name = "Évaluation WHO-5"
         verbose_name_plural = "Évaluations WHO-5"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(reponseQ1__gte=0, reponseQ1__lte=5),
+                name='who5_q1_entre_0_et_5',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reponseQ2__gte=0, reponseQ2__lte=5),
+                name='who5_q2_entre_0_et_5',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reponseQ3__gte=0, reponseQ3__lte=5),
+                name='who5_q3_entre_0_et_5',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reponseQ4__gte=0, reponseQ4__lte=5),
+                name='who5_q4_entre_0_et_5',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reponseQ5__gte=0, reponseQ5__lte=5),
+                name='who5_q5_entre_0_et_5',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(scoreBrut__gte=0, scoreBrut__lte=25),
+                name='who5_score_brut_entre_0_et_25',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(scoreSur100__gte=0, scoreSur100__lte=100),
+                name='who5_score_100_entre_0_et_100',
+            ),
+        ]
 
     def calculerScoreTotal(self) -> int:
         """Calcule la somme des 5 réponses (score brut compris entre 0 et 25)."""
@@ -94,6 +126,7 @@ class Evaluation(models.Model):
         """Met à jour automatiquement les scores avant sauvegarde."""
         self.scoreBrut = self.calculerScoreTotal()
         self.scoreSur100 = self.calculerScoreSur100()
+        self.full_clean()
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -134,6 +167,12 @@ class PlanPedagogique(models.Model):
         verbose_name = "Plan Pédagogique"
         verbose_name_plural = "Plans Pédagogiques"
 
+    def save(self, *args, **kwargs):
+        """Garantit la présence systématique de l'avertissement médical."""
+        if not self.avertissementMedical or not self.avertissementMedical.strip():
+            self.avertissementMedical = self.AVERTISSEMENT_PAR_DEFAUT
+        super().save(*args, **kwargs)
+    
     def afficherPlan(self) -> str:
         """Retourne le plan structuré avec son avertissement médical."""
         return f"{self.contenuTexte}\n\n[AVERTISSEMENT MÉDICAL]\n{self.avertissementMedical}"
