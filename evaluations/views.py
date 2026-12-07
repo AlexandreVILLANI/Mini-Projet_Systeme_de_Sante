@@ -16,11 +16,17 @@ Persistance réelle en base de données et sécurisation des accès.
 [❌ RESTE À FAIRE] Vues d'administration (listerComptes, ajouterCompte) si interface web dédiée
           exigée par le TP (au-delà de /admin/ Django).
 [❌ RESTE À FAIRE] Pagination de l'historique si l'utilisateur a beaucoup d'évaluations.
+""""""
+evaluations/views.py : Vues pour le questionnaire WHO-5, les résultats et l'historique.
+Persistance réelle en base de données, validation stricte et cloisonnement des données.
 """
-from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
 
+from .forms import QuestionnaireWHO5Form
 from .models import Evaluation, PlanPedagogique
 from .services import ServiceIA_Ollama
 
@@ -44,32 +50,36 @@ ECHELLE_LIKERT = [
 ]
 
 
+@never_cache
 @login_required
+@require_http_methods(["GET", "POST"])
 def vue_questionnaire(request):
     """
-    Affiche et traite le questionnaire WHO-5.
+    Affiche et traite le questionnaire WHO-5 avec validation stricte côté serveur.
     Accessible uniquement aux utilisateurs authentifiés (@login_required).
     """
     if request.method == 'POST':
-        # Récupération des 5 réponses (valeurs entières entre 0 et 5)
-        try:
-            r1 = int(request.POST.get('q1', 3))
-            r2 = int(request.POST.get('q2', 3))
-            r3 = int(request.POST.get('q3', 3))
-            r4 = int(request.POST.get('q4', 3))
-            r5 = int(request.POST.get('q5', 3))
-        except (ValueError, TypeError):
-            messages.error(request, "Données de formulaire invalides.")
-            return redirect('evaluations:questionnaire')
+        form = QuestionnaireWHO5Form(request.POST)
+        if not form.is_valid():
+            for erreurs in form.errors.values():
+                for erreur in erreurs:
+                    messages.error(request, erreur)
+            context = {
+                'questions': QUESTIONS_WHO5,
+                'echelle': ECHELLE_LIKERT,
+                'form': form,
+            }
+            return render(request, 'evaluations/questionnaire.html', context, status=400)
 
-        # 1. Enregistrement de l'Évaluation en base de données liée au patient connecté
+        # 1. Enregistrement de l'Évaluation liée strictement à request.user
+        # (scoreBrut et scoreSur100 sont calculés uniquement côté serveur)
         evaluation = Evaluation.objects.create(
             patient=request.user,
-            reponseQ1=r1,
-            reponseQ2=r2,
-            reponseQ3=r3,
-            reponseQ4=r4,
-            reponseQ5=r5,
+            reponseQ1=form.cleaned_data['q1'],
+            reponseQ2=form.cleaned_data['q2'],
+            reponseQ3=form.cleaned_data['q3'],
+            reponseQ4=form.cleaned_data['q4'],
+            reponseQ5=form.cleaned_data['q5'],
         )
 
         # 2. Appel au modèle open-source Qwen3-4B via Ollama pour générer le plan
@@ -80,45 +90,47 @@ def vue_questionnaire(request):
         PlanPedagogique.objects.create(
             evaluation=evaluation,
             contenuTexte=texte_plan,
-            avertissementMedical=PlanPedagogique.AVERTISSEMENT_PAR_DEFAUT
+            avertissementMedical=PlanPedagogique.AVERTISSEMENT_PAR_DEFAUT,
         )
 
         messages.success(
-            request, 
-            f"Votre évaluation a été enregistrée avec succès ! Score WHO-5 : {evaluation.scoreSur100}/100."
+            request,
+            f"Votre évaluation a été enregistrée avec succès ! Score WHO-5 : {evaluation.scoreSur100}/100.",
         )
         return redirect('evaluations:resultats', evaluation_id=evaluation.id)
 
     context = {
         'questions': QUESTIONS_WHO5,
         'echelle': ECHELLE_LIKERT,
+        'form': QuestionnaireWHO5Form(),
     }
     return render(request, 'evaluations/questionnaire.html', context)
 
 
+@never_cache
 @login_required
+@require_GET
 def vue_resultats(request, evaluation_id):
     """
     Présentation des résultats et du plan pédagogique d'une évaluation précise.
-    Sécurité : get_object_or_404 avec filtre patient=request.user garantit
-    qu'un patient ne peut JAMAIS consulter l'évaluation d'un autre utilisateur.
+    Sécurité anti-IDOR : patient=request.user garantit qu'un utilisateur
+    ne peut jamais consulter l'évaluation d'un autre compte.
     """
     evaluation = get_object_or_404(Evaluation, id=evaluation_id, patient=request.user)
-    
+    service_ia = ServiceIA_Ollama(modele="qwen3:4b")
+
     # Récupération du plan associé (ou génération si inexistant)
     try:
         plan = evaluation.plan
     except PlanPedagogique.DoesNotExist:
-        service_ia = ServiceIA_Ollama(modele="qwen3:4b")
         texte_plan = service_ia.genererPlan7Jours(evaluation.scoreSur100)
         plan = PlanPedagogique.objects.create(
             evaluation=evaluation,
             contenuTexte=texte_plan,
-            avertissementMedical=PlanPedagogique.AVERTISSEMENT_PAR_DEFAUT
+            avertissementMedical=PlanPedagogique.AVERTISSEMENT_PAR_DEFAUT,
         )
 
     # Analyse du score par l'IA
-    service_ia = ServiceIA_Ollama(modele="qwen3:4b")
     analyse_score = service_ia.analyserScore(evaluation.scoreSur100)
 
     context = {
@@ -130,14 +142,16 @@ def vue_resultats(request, evaluation_id):
     return render(request, 'evaluations/resultats.html', context)
 
 
+@never_cache
 @login_required
+@require_GET
 def vue_historique(request):
     """
     Consultation de l'historique des évaluations du patient connecté.
-    Filtrage strict sur request.user conformément aux exigences de confidentialité.
+    Filtrage strict sur request.user pour la confidentialité des données.
     """
     evaluations = Evaluation.objects.filter(patient=request.user).order_by('-dateEvaluation')
-    
+
     context = {
         'evaluations': evaluations,
     }

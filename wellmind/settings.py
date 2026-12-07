@@ -14,17 +14,20 @@ wellmind/settings.py : Configuration centrale du projet Django WellMind-Lab.
 [❌ RESTE À FAIRE] DATABASES à remplacer par PostgreSQL si déploiement serveur.
 """
 from pathlib import Path
+import os
 
 # Répertoire racine du projet
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Clé secrète de développement (à sécuriser en production)
-SECRET_KEY = 'django-insecure-wellmind-lab-secret-key-m1-inasys-tp2'
 
-# Mode débogage activé en phase de développement
-DEBUG = True
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-wellmind-lab-secret-key-m1-inasys-tp2',
+)
 
-ALLOWED_HOSTS = ['*']
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True') == 'True'
+
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
 
 # Applications installées
 INSTALLED_APPS = [
@@ -81,6 +84,12 @@ DATABASES = {
 # Modèle d'utilisateur personnalisé (conforme au diagramme UML)
 AUTH_USER_MODEL = 'comptes.CustomUser'
 
+# Algorithmes de hachage des mots de passe (PBKDF2-SHA256 par défaut avec sel aléatoire)
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+]
+
 # Validation des mots de passe
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -88,7 +97,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-        'OPTIONS': {'min_length': 6},
+        'OPTIONS': {'min_length': 8},
     },
     {
         'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
@@ -97,6 +106,24 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+
+# Sécurisation des sessions et des cookies (protection XSS, CSRF et inactivité)
+SESSION_COOKIE_HTTPONLY = True          # Inaccessible en JavaScript (anti-XSS)
+SESSION_COOKIE_SAMESITE = 'Lax'         # Protection CSRF inter-sites
+SESSION_COOKIE_AGE = 1800               # Déconnexion automatique après 30 min d'inactivité
+SESSION_SAVE_EVERY_REQUEST = True       # Réinitialise le délai tant que l'utilisateur navigue
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True  # Session détruite à la fermeture du navigateur
+
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = 'Lax'
+
+# Cookies transmis uniquement en HTTPS dès que DEBUG=False
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+# En-têtes HTTP de sécurité
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
 
 # Internationalisation
 LANGUAGE_CODE = 'fr-fr'
