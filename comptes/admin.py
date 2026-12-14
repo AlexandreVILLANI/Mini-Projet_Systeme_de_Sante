@@ -1,13 +1,5 @@
 """
-comptes/admin.py : Configuration de l'interface d'administration pour les comptes.
-
-=== ÉTAT D'AVANCEMENT ===
-[✅ FAIT] CustomUser enregistré avec une classe UserAdmin étendue affichant le champ 'role'.
-[✅ FAIT] Interface admin accessible via /admin/ avec filtrage par rôle.
-
-[❌ RESTE À FAIRE] Méthodes listerComptes / modifierCompte / supprimerCompte du diagramme UML
-          à implémenter si on veut une interface dédiée côté Patient/Administrateur
-          (en dehors du panneau /admin/ Django standard).
+comptes/admin.py : Configuration de l'interface d'administration Django pour les comptes.
 """
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin

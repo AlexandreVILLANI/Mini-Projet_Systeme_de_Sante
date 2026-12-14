@@ -1,18 +1,10 @@
 """
-comptes/forms.py : Formulaires Django sécurisés pour l'inscription et la connexion.
+comptes/forms.py : Formulaires Django sécurisés pour l'inscription, la connexion et l'administration.
 
 Conforme au cahier des charges :
 - Validation des saisies utilisateur.
-- Hachage automatique des mots de passe avec l'algorithme standard PBKDF2/SHA256.
-- Attribution du rôle (PATIENT par défaut ou ADMINISTRATEUR).
-
-=== ÉTAT D'AVANCEMENT ===
-[✅ FAIT] InscriptionForm : hérite de UserCreationForm, hachage automatique du mot de passe,
-          champs Prénom, Nom, Email, Rôle, contrôle de l'unicité de l'email.
-[✅ FAIT] ConnexionForm : hérite de AuthenticationForm, vérifie les identifiants.
-
-[❌ RESTE À FAIRE] Pas de formulaire de modification de profil utilisateur (Nom, Email).
-[❌ RESTE À FAIRE] Pas de formulaire de changement de mot de passe.
+- Hachage automatique des mots de passe avec PBKDF2/SHA256.
+- Attribution du rôle (PATIENT par défaut à l'inscription publique, choix du rôle pour l'administrateur).
 """
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm

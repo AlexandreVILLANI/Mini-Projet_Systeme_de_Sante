@@ -1,23 +1,5 @@
 """
 evaluations/views.py : Vues pour le questionnaire WHO-5, les résultats et l'historique.
-Persistance réelle en base de données et sécurisation des accès.
-
-=== ÉTAT D'AVANCEMENT ===
-[✅ FAIT] vue_questionnaire : reçoit les 5 réponses, crée un objet Evaluation en BDD,
-          appelle ServiceIA_Ollama.genererPlan7Jours(), crée un objet PlanPedagogique en BDD.
-[✅ FAIT] vue_resultats : @login_required + get_object_or_404(patient=request.user)
-          → un patient ne peut jamais accéder aux résultats d'un autre.
-          Appelle aussi ServiceIA_Ollama.analyserScore() pour l'analyse contextuelle du score.
-[✅ FAIT] vue_historique : filtre strict Evaluation.objects.filter(patient=request.user),
-          trié par date décroissante.
-[✅ FAIT] QUESTIONS_WHO5 et ECHELLE_LIKERT définis comme constantes (conforme à l'UML WHO-5).
-
-[❌ RESTE À FAIRE] Validation côté serveur des valeurs (borne 0 ≤ réponse ≤ 5) pour sécurité complète.
-[❌ RESTE À FAIRE] Vues d'administration (listerComptes, ajouterCompte) si interface web dédiée
-          exigée par le TP (au-delà de /admin/ Django).
-[❌ RESTE À FAIRE] Pagination de l'historique si l'utilisateur a beaucoup d'évaluations.
-""""""
-evaluations/views.py : Vues pour le questionnaire WHO-5, les résultats et l'historique.
 Persistance réelle en base de données, validation stricte et cloisonnement des données.
 """
 from django.contrib import messages

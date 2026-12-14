@@ -1,23 +1,10 @@
 """
-comptes/views.py : Contrôleurs pour l'inscription, la connexion et la déconnexion.
+comptes/views.py : Contrôleurs pour l'inscription, la connexion, la déconnexion et la gestion admin des comptes.
 
 Sécurité mise en œuvre :
 - Mots de passe hachés à l'enregistrement (PBKDF2/SHA256).
-- Gestion des sessions utilisateur authentifiées.
-- Validation stricte des formulaires côté serveur.
-- Protection contre les attaques CSRF.
-
-=== ÉTAT D'AVANCEMENT ===
-[✅ FAIT] vue_inscription : formulaire InscriptionForm validé, hachage du mot de passe, enregistrement
-          en base de données, redirection vers la connexion avec message de succès.
-[✅ FAIT] vue_connexion : AuthenticationForm, login() Django (session), redirection vers ?next=.
-[✅ FAIT] vue_deconnexion : logout() Django, destruction de la session.
-[✅ FAIT] Si déjà connecté, l'utilisateur est redirigé directement vers le questionnaire.
-
-[❌ RESTE À FAIRE] Pas de vue d'administration : liste des comptes, modification, suppression
-          (côté Administrateur, méthodes listerComptes, ajouterCompte, modifierCompte,
-          supprimerCompte du diagramme UML).
-[❌ RESTE À FAIRE] Pas de gestion du rôle Administrateur dans la navigation (accès différencié).
+- Gestion des sessions utilisateur authentifiées et protection contre l'open redirect.
+- Validation stricte des formulaires côté serveur et contrôle du rôle administrateur.
 """
 
 from functools import wraps

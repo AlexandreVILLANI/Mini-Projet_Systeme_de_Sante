@@ -1,31 +1,9 @@
 """
-evaluations/services.py : Service d'intégration du LLM (Ollama) et plan de secours.
+evaluations/services.py : Service d'intégration du LLM (Ollama / Qwen3-4B), filtre médical strict et plan de secours.
 
 Conforme au diagramme de classes UML :
-- Classe 'ServiceIA_Ollama'
-- Attributs :
-    * modele : String = "qwen3:4b" (Qwen3-4B via Ollama)
-    * urlApi : String = "http://localhost:11434/api/generate"
-    * systemPrompt : String
-- Méthodes :
-    * analyserScore(score: int) -> String
-    * genererPlan7Jours(score: int) -> String (ou PlanPedagogique)
-- Exigences du cahier des charges :
-    * Analyser le score WHO-5 et proposer un plan pédagogique de bien-être sur 7 jours.
-    * Réponse de secours (fallback) si le LLM est indisponible.
-    * Interdiction formelle des recommandations et diagnostics médicaux.
-
-=== ÉTAT D'AVANCEMENT ===
-[✅ FAIT] Classe ServiceIA_Ollama conforme au diagramme UML.
-[✅ FAIT] Connexion réelle à l'API REST d'Ollama (http://localhost:11434/api/generate).
-[✅ FAIT] Modèle qwen3:4b configuré avec désactivation du mode thinking ('think': False + nettoyage <think>).
-[✅ FAIT] System prompt avec garde-fous éthiques stricts (aucun diagnostic médical autorisé).
-[✅ FAIT] Filtre médical strict post-génération (bascule vers le plan de secours si diagnostic/prescription détecté).
-[✅ FAIT] Méthode analyserScore() : interprétation pédagogique du score selon 3 niveaux.
-[✅ FAIT] Méthode genererPlan7Jours() : appel HTTP avec timeout de 30s et bascule automatique sur fallback.
-[✅ FAIT] Méthode extraire_jours() et formater_pour_affichage() pour un rendu propre côté interface.
-[✅ FAIT] Méthode _plan_de_secours() : plan prédéfini si Ollama est hors ligne (Fallback).
-[✅ FAIT] Tests unitaires (test_ia.py) : system_prompt, niveaux d'analyse, mocks Ollama, filtre médical, fallback.
+- Classe 'ServiceIA_Ollama' (modele, urlApi, systemPrompt)
+- Méthodes : analyserScore(score), genererPlan7Jours(score)
 """
 import re
 import requests
