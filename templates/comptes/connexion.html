@@ -16,6 +16,11 @@
                 <div class="card-body p-4 p-md-5">
                     <form method="post" action="{% url 'comptes:connexion' %}">
                         {% csrf_token %}
+                        {% if request.GET.next %}
+                        <input type="hidden" name="next" value="{{ request.GET.next }}">
+                        {% elif request.POST.next %}
+                        <input type="hidden" name="next" value="{{ request.POST.next }}">
+                        {% endif %}
                         
                         {% if form.non_field_errors %}
                         <div class="alert alert-danger py-2 small mb-3">
@@ -26,11 +31,11 @@
                         {% endif %}
 
                         <div class="mb-3">
-                            <label for="id_username" class="form-label fw-semibold">Identifiant</label>
+                            <label for="id_username" class="form-label fw-semibold">Identifiant ou Email</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light border-end-0"><i class="bi bi-person-fill"></i></span>
                                 <input type="text" class="form-control border-start-0 {% if form.username.errors %}is-invalid{% endif %}" 
-                                       id="id_username" name="username" placeholder="Votre nom d'utilisateur" required>
+                                       id="id_username" name="username" value="{{ form.username.value|default:'' }}" placeholder="Identifiant ou adresse email" required>
                             </div>
                             {% if form.username.errors %}
                                 <div class="text-danger small mt-1">{{ form.username.errors.0 }}</div>

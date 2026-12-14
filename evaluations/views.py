@@ -130,13 +130,27 @@ def vue_resultats(request, evaluation_id):
             avertissementMedical=PlanPedagogique.AVERTISSEMENT_PAR_DEFAUT,
         )
 
-    # Analyse du score par l'IA
+    # Analyse du score par l'IA et mise en forme pour l'affichage (Frontend)
     analyse_score = service_ia.analyserScore(evaluation.scoreSur100)
+    texte_plan_propre = service_ia.formater_texte_affichage(plan.contenuTexte)
+    jours_plan = service_ia.extraire_jours_structures(plan.contenuTexte)
+    est_plan_secours = "Mode secours" in (plan.contenuTexte or "")
+
+    # Conserve l'introduction éventuelle générée avant "Jour 1" si les 7 jours sont extraits
+    intro_plan = ""
+    if jours_plan and "jour 1" in texte_plan_propre.lower():
+        index_j1 = texte_plan_propre.lower().find("jour 1")
+        if index_j1 > 0:
+            intro_plan = texte_plan_propre[:index_j1].strip()
 
     context = {
         'evaluation': evaluation,
         'plan': plan,
         'analyse_score': analyse_score,
+        'texte_plan_propre': texte_plan_propre,
+        'jours_plan': jours_plan,
+        'intro_plan': intro_plan,
+        'est_plan_secours': est_plan_secours,
         'modele_ia': "Qwen3-4B (Ollama)",
     }
     return render(request, 'evaluations/resultats.html', context)

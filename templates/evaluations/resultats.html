@@ -75,23 +75,59 @@
                 <div
                     class="card-header bg-white border-0 pt-4 px-4 pb-0 d-flex justify-content-between align-items-center">
                     <div>
-                        <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill fw-bold">
-                            <i class="bi bi-cpu me-1"></i> Modèle IA : {{ modele_ia|default:"Qwen3-4B (Ollama)" }}
-                        </span>
+                        {% if est_plan_secours %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis px-3 py-1 rounded-pill fw-bold">
+                                <i class="bi bi-exclamation-circle me-1"></i> Mode secours (LLM indisponible ou filtré)
+                            </span>
+                        {% else %}
+                            <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill fw-bold">
+                                <i class="bi bi-cpu me-1"></i> Modèle IA : {{ modele_ia|default:"Qwen3-4B (Ollama)" }}
+                            </span>
+                        {% endif %}
                         <h4 class="fw-bold mt-2 mb-0">Plan Pédagogique de Bien-Être sur 7 Jours</h4>
                     </div>
                 </div>
                 <div class="card-body p-4">
                     <p class="text-muted small mb-3">
-                        Ce programme a été rédigé spécifiquement par le modèle de langage Qwen3-4B à partir de votre
-                        score d'évaluation :
+                        {% if est_plan_secours %}
+                            Le modèle local n'étant pas disponible ou une sécurité ayant été déclenchée, un programme éducatif standard de secours est affiché :
+                        {% else %}
+                            Ce programme a été rédigé spécifiquement par le modèle de langage {{ modele_ia|default:"Qwen3-4B (Ollama)" }} à partir de votre score d'évaluation :
+                        {% endif %}
                     </p>
 
-                    <!-- Affichage de la réponse authentique générée par le modèle -->
-                    <div class="bg-light rounded-4 p-4 text-dark fs-6 border"
-                        style="line-height: 1.8; white-space: pre-line;">
-                        {{ plan.contenuTexte }}
-                    </div>
+                    {% if jours_plan %}
+                        {% if intro_plan %}
+                        <div class="bg-light rounded-4 p-3 text-dark border mb-3" style="line-height: 1.7; white-space: pre-line;">
+                            {{ intro_plan }}
+                        </div>
+                        {% endif %}
+
+                        <!-- Affichage structuré des étapes détectées (Jour 1 à Jour 7) -->
+                        <div class="d-flex flex-column gap-3">
+                            {% for item in jours_plan %}
+                            <div class="border rounded-4 p-3 bg-light hover-shadow transition">
+                                <div class="d-flex align-items-start gap-3">
+                                    <span class="badge rounded-circle day-badge d-flex align-items-center justify-content-center flex-shrink-0 text-white fw-bold">
+                                        J{{ item.jour }}
+                                    </span>
+                                    <div>
+                                        <h6 class="fw-bold mb-1 text-dark">Jour {{ item.jour }} : {{ item.titre }}</h6>
+                                        <p class="mb-0 text-secondary small" style="line-height: 1.6;">
+                                            {{ item.contenu }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <!-- Affichage propre en un bloc si le LLM répond en texte continu -->
+                        <div class="bg-light rounded-4 p-4 text-dark fs-6 border"
+                            style="line-height: 1.8; white-space: pre-line;">
+                            {{ texte_plan_propre|default:plan.contenuTexte }}
+                        </div>
+                    {% endif %}
                 </div>
             </div>
 

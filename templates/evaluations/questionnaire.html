@@ -63,7 +63,7 @@
 
                 <!-- Bouton de validation -->
                 <div class="text-center mb-5">
-                    <button type="submit" class="btn btn-primary btn-lg px-5 py-3 rounded-pill fw-bold shadow">
+                    <button type="submit" id="btn-submit-who5" class="btn btn-primary btn-lg px-5 py-3 rounded-pill fw-bold shadow">
                         <i class="bi bi-magic me-2"></i> Valider et Générer mon Plan Pédagogique
                     </button>
                 </div>
@@ -72,4 +72,16 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelector('form')?.addEventListener('submit', function () {
+        const btn = document.getElementById('btn-submit-who5');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Génération du plan avec Qwen3-4B en cours...';
+        }
+    });
+</script>
 {% endblock %}
