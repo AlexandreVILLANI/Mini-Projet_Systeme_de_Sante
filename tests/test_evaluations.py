@@ -1,76 +1,139 @@
 """
-tests/test_evaluations.py : Tests unitaires pour le calcul des scores WHO-5.
+tests/test_evaluations.py : Tests Pytest pour l'algorithme de calcul du score WHO-5.
 
-Exigences du sujet :
-- Score = 4 x somme des cinq réponses (0 à 5).
-- Score brut compris entre 0 et 25.
-- Score normalisé compris entre 0 et 100.
+Exigences vérifiées :
+- Score brut = somme des 5 réponses (0 à 25).
+- Score WHO-5 = 4 × somme des 5 réponses (0 à 100).
+- Rejet des valeurs manquantes, non entières ou hors [0, 5] (modèle, formulaire et vue).
+- Recalcul forcé côté serveur (anti-falsification).
 """
-from django.test import TestCase
-from evaluations.models import Evaluation
-from comptes.models import CustomUser
+from unittest.mock import patch
+
+import pytest
+from django.core.exceptions import ValidationError
+from django.urls import reverse
+
+from evaluations.forms import QuestionnaireWHO5Form
+from evaluations.models import Evaluation, PlanPedagogique
 
 
-class TestCalculScoreWHO5(TestCase):
-    """Suite de tests pour la validation des calculs de scores WHO-5."""
+@pytest.mark.parametrize(
+    'reponses, score_brut_attendu, score_100_attendu',
+    [
+        ((0, 0, 0, 0, 0), 0, 0),      # Minimum absolu
+        ((5, 5, 5, 5, 5), 25, 100),   # Maximum absolu
+        ((4, 3, 4, 3, 4), 18, 72),    # Cas nominal
+        ((5, 4, 3, 2, 1), 15, 60),    # Décroissant
+        ((1, 0, 2, 1, 0), 4, 16),     # Score bas
+    ],
+)
+def test_formule_score_who5(patient, reponses, score_brut_attendu, score_100_attendu):
+    """Vérifie scoreBrut = somme(r1..r5) et scoreSur100 = 4 × somme(r1..r5)."""
+    q1, q2, q3, q4, q5 = reponses
+    eval_obj = Evaluation(
+        patient=patient,
+        reponseQ1=q1,
+        reponseQ2=q2,
+        reponseQ3=q3,
+        reponseQ4=q4,
+        reponseQ5=q5,
+    )
+    assert eval_obj.calculerScoreTotal() == score_brut_attendu
+    assert eval_obj.calculerScoreSur100() == score_100_attendu
 
-    def setUp(self):
-        """Initialise un utilisateur patient pour les tests."""
-        self.patient = CustomUser.objects.create_user(
-            username="patient_test",
-            email="patient@test.fr",
-            password="password123",
-            role=CustomUser.Role.PATIENT
-        )
 
-    def test_calcul_score_who5_nominal(self):
-        """
-        Vérifie le calcul correct du score brut et du score sur 100 pour des réponses nominales.
-        Exemple : 4 + 3 + 4 + 3 + 4 = 18 -> Score sur 100 = 18 * 4 = 72.
-        """
-        eval_obj = Evaluation(
-            patient=self.patient,
-            reponseQ1=4,
-            reponseQ2=3,
-            reponseQ3=4,
-            reponseQ4=3,
-            reponseQ5=4,
-        )
-        self.assertEqual(eval_obj.calculerScoreTotal(), 18)
-        self.assertEqual(eval_obj.calculerScoreSur100(), 72)
+@pytest.mark.django_db
+def test_sauvegarde_recalcule_et_empeche_falsification_score(patient):
+    """save() recalcule toujours les scores côté serveur même si on passe un score faux."""
+    eval_obj = Evaluation.objects.create(
+        patient=patient,
+        reponseQ1=5,
+        reponseQ2=4,
+        reponseQ3=3,
+        reponseQ4=2,
+        reponseQ5=1,
+        scoreBrut=25,      # Tentative de falsification
+        scoreSur100=100,   # Tentative de falsification
+    )
+    assert eval_obj.scoreBrut == 15
+    assert eval_obj.scoreSur100 == 60
 
-    def test_calcul_score_who5_extremes(self):
-        """
-        Vérifie les scores aux deux bornes extrêmes (minimum = 0, maximum = 100).
-        """
-        # Score minimal (toutes les réponses à 0)
-        eval_min = Evaluation(
-            patient=self.patient,
-            reponseQ1=0, reponseQ2=0, reponseQ3=0, reponseQ4=0, reponseQ5=0
-        )
-        self.assertEqual(eval_min.calculerScoreTotal(), 0)
-        self.assertEqual(eval_min.calculerScoreSur100(), 0)
+    # Recalcul automatique après modification d'une réponse
+    eval_obj.reponseQ5 = 5  # Somme = 19 -> 76/100
+    eval_obj.save()
+    eval_obj.refresh_from_db()
+    assert eval_obj.scoreBrut == 19
+    assert eval_obj.scoreSur100 == 76
 
-        # Score maximal (toutes les réponses à 5)
-        eval_max = Evaluation(
-            patient=self.patient,
-            reponseQ1=5, reponseQ2=5, reponseQ3=5, reponseQ4=5, reponseQ5=5
-        )
-        self.assertEqual(eval_max.calculerScoreTotal(), 25)
-        self.assertEqual(eval_max.calculerScoreSur100(), 100)
 
-    def test_sauvegarde_automatique_des_scores(self):
-        """
-        Vérifie que la méthode save() met bien à jour scoreBrut et scoreSur100 en base de données.
-        """
-        eval_obj = Evaluation.objects.create(
-            patient=self.patient,
-            reponseQ1=5,
-            reponseQ2=4,
-            reponseQ3=3,
-            reponseQ4=2,
-            reponseQ5=1
-        )
-        # Somme = 15, Score 100 = 60
-        self.assertEqual(eval_obj.scoreBrut, 15)
-        self.assertEqual(eval_obj.scoreSur100, 60)
+@pytest.mark.django_db
+@pytest.mark.parametrize('valeur_invalide', [-1, 6, 99, None])
+def test_modele_rejette_reponses_hors_bornes(patient, valeur_invalide):
+    """Toute réponse < 0, > 5 ou None est rejetée avant sauvegarde."""
+    eval_invalide = Evaluation(
+        patient=patient,
+        reponseQ1=valeur_invalide,
+        reponseQ2=3,
+        reponseQ3=3,
+        reponseQ4=3,
+        reponseQ5=3,
+    )
+    with pytest.raises(ValidationError):
+        eval_invalide.save()
+
+
+@pytest.mark.parametrize(
+    'donnees, valide',
+    [
+        ({'q1': '0', 'q2': '1', 'q3': '2', 'q4': '4', 'q5': '5'}, True),
+        ({'q1': '3', 'q2': '3', 'q3': '3', 'q4': '3'}, False),          # Question manquante
+        ({'q1': '-1', 'q2': '3', 'q3': '3', 'q4': '3', 'q5': '3'}, False),
+        ({'q1': '6', 'q2': '3', 'q3': '3', 'q4': '3', 'q5': '3'}, False),
+        ({'q1': 'abc', 'q2': '3', 'q3': '3', 'q4': '3', 'q5': '3'}, False),
+    ],
+)
+def test_formulaire_who5_validation(donnees, valide):
+    """Le formulaire QuestionnaireWHO5Form accepte uniquement 5 entiers dans [0, 5]."""
+    form = QuestionnaireWHO5Form(data=donnees)
+    assert form.is_valid() is valide
+
+
+@pytest.mark.django_db
+@patch(
+    'evaluations.views.ServiceIA_Ollama.genererPlan7Jours',
+    return_value="Jour 1 : Respiration\nJour 2 : Marche",
+)
+def test_vue_questionnaire_calcule_score_et_cree_plan(mock_ia, client, patient):
+    """Un POST valide calcule 4 × somme côté serveur et transmet ce score au service IA."""
+    client.force_login(patient)
+    response = client.post(
+        reverse('evaluations:questionnaire'),
+        {
+            'q1': '5',
+            'q2': '4',
+            'q3': '3',
+            'q4': '2',
+            'q5': '1',
+            'scoreSur100': '100',  # Ignoré côté serveur
+        },
+    )
+    assert response.status_code == 302
+    assert Evaluation.objects.count() == 1
+    assert PlanPedagogique.objects.count() == 1
+
+    eval_creee = Evaluation.objects.first()
+    assert eval_creee.scoreBrut == 15
+    assert eval_creee.scoreSur100 == 60
+    mock_ia.assert_called_once_with(60)
+
+
+@pytest.mark.django_db
+def test_vue_questionnaire_rejette_requete_trafiquee(client, patient):
+    """Un POST avec une réponse hors bornes renvoie 400 et n'enregistre rien en base."""
+    client.force_login(patient)
+    response = client.post(
+        reverse('evaluations:questionnaire'),
+        {'q1': '6', 'q2': '3', 'q3': '3', 'q4': '3', 'q5': '3'},
+    )
+    assert response.status_code == 400
+    assert Evaluation.objects.count() == 0

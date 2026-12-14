@@ -11,3 +11,8 @@ pytest==9.2.0
 requests==2.34.2
 sqlparse==0.6.1
 urllib3==2.8.0
+
+Django>=5.2
+requests
+pytest>=9.2
+pytest-django
